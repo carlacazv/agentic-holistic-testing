@@ -30,7 +30,7 @@ Shared credentials and payment test instruments can be rate-limited or locked by
 
 ## Defect folders
 
-Create one `explore/defects/<defect-id>/reproduction.md` folder per confirmed or suspected defect. Include status, environment, preconditions, exact steps, expected/actual results, reproducibility, severity rationale, evidence, and follow-up. Confirmed defects require evidence; uncertain observations remain suspected. Draft locally only—external publication requires explicit approval. When publishing is approved, attach the durable evidence images to the tracker item itself instead of linking local paths.
+Create one `explore/defects/<defect-id>/reproduction.md` folder per confirmed or suspected defect. Include status, environment, preconditions, exact steps, expected/actual results, reproducibility, severity rationale, evidence, and, for a suspected defect, follow-up: the retest or open question that would confirm it. Confirmed defects require evidence; uncertain observations remain suspected. The draft describes what happens and its impact; it carries no suggested fix, which belongs to the team that owns the code. Draft locally only—external publication requires explicit approval. When publishing is approved, attach the durable evidence images to the tracker item itself instead of linking local paths.
 
 Finalize with `explorationMetrics(session)` as the envelope metrics, so accepted deviations, spec conflicts, and improvements never count as defects in a report.
 
