@@ -4,9 +4,9 @@
 - [ ] 1.3 Review specification and execute strict OpenSpec validation.
 
 ## 2. Implementation
-- [ ] 2.1 Implement offline scorer and paired comparison.
-- [ ] 2.2 Add task catalog and usage documentation.
-- [ ] 2.3 Add deterministic positive and negative tests.
+- [x] 2.1 Implement offline scorer and paired comparison.
+- [x] 2.2 Add task catalog and usage documentation.
+- [x] 2.3 Add deterministic positive and negative tests.
 - [ ] 2.4 Run code review, fix findings, and run repository validation.
 - [ ] 2.5 Run the requested thermo-nuclear skill when available; otherwise record the blocker and separate manual review.
 
