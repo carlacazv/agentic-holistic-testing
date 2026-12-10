@@ -1,4 +1,4 @@
-import { createHash } from "node:crypto";
+import { sha256 } from "../../src/core/checksum.mjs";
 
 // Grading inputs must come from an independent reviewer. This module verifies
 // structural consistency, not evidence authenticity or independence.
@@ -93,7 +93,7 @@ function compareScores(suite, digest, baseline, candidate) {
 
 function readSuite(suiteBytes) {
   if (typeof suiteBytes !== "string" && !Buffer.isBuffer(suiteBytes)) throw new TypeError("Expected exact suite bytes");
-  const digest = createHash("sha256").update(suiteBytes).digest("hex");
+  const digest = sha256(suiteBytes);
   return { suite: JSON.parse(suiteBytes.toString()), digest };
 }
 

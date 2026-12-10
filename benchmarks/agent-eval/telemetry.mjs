@@ -41,7 +41,11 @@ export function summarizeTelemetry(report,byExecution) {
   for(const row of report.rows){
     if(!["passed","failed","incomplete"].includes(row.status)||row.status!=="incomplete"&&row.execution_id===null)throw new TypeError("Invalid row status");
     if(row.status==="passed")successful++;
-    const input=row.execution_id!==null&&Object.hasOwn(byExecution,row.execution_id)?byExecution[row.execution_id]:{schema_version:1,metrics:{}};
+    const hasMeasurement = row.execution_id !== null && Object.hasOwn(byExecution, row.execution_id);
+    const input = hasMeasurement ? byExecution[row.execution_id] : {schema_version:1,metrics:{}};
+    if (hasMeasurement && (!input || input.execution_id !== row.execution_id || typeof row.trace_sha256 !== "string" || !/^[a-f0-9]{64}$/.test(row.trace_sha256) || input.trace_sha256 !== row.trace_sha256)) {
+      throw new TypeError(`Telemetry execution provenance mismatch: ${row.execution_id}`);
+    }
     const telemetry=normalizeTelemetry(input).metrics;
     for(const key of METRICS){
       if(telemetry[key]===null)continue;
