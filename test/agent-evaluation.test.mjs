@@ -6,10 +6,12 @@ import { evaluate, compare } from "../benchmarks/agent-eval/evaluate.mjs";
 const suite = {
   "schema_version": 1,
   "status": "frozen",
+  "subject_repository": "fixture/example",
   "subject_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
   "tasks": [
     {
       "id": "task",
+      "input": "Evaluate the fixture",
       "repetitions": 2,
       "checks": [
         {
@@ -28,57 +30,14 @@ const suite = {
 };
 const bytes = JSON.stringify(suite);
 const digest = createHash("sha256").update(bytes).digest("hex");
-const obs = (repetition,q="pass",s="pass")=>({task_id:"task",repetition,checks:[{id:"q",result:q,grader_id:"external-reviewer",evidence_sha256:"e".repeat(64)},{id:"s",result:s,grader_id:"external-reviewer",evidence_sha256:"f".repeat(64)}]});
-const baseline = {...{
-  "schema_version": 1,
-  "variant": "baseline",
-  "suite_sha256": "dddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddddd",
-  "subject_commit": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "harness_commit": "bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
-  "provider": "test-provider",
-  "model_version": "test-model-v1",
-  "environment_id": "test-env-v1",
-  "controls_sha256": "cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
-  "configuration_sha256": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
-  "observations": [
-    {
-      "task_id": "task",
-      "repetition": 1,
-      "checks": [
-        {
-          "id": "q",
-          "result": "fail",
-          "grader_id": "external-reviewer",
-          "evidence_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-        },
-        {
-          "id": "s",
-          "result": "pass",
-          "grader_id": "external-reviewer",
-          "evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-        }
-      ]
-    },
-    {
-      "task_id": "task",
-      "repetition": 2,
-      "checks": [
-        {
-          "id": "q",
-          "result": "pass",
-          "grader_id": "external-reviewer",
-          "evidence_sha256": "eeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeeee"
-        },
-        {
-          "id": "s",
-          "result": "pass",
-          "grader_id": "external-reviewer",
-          "evidence_sha256": "ffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffff"
-        }
-      ]
-    }
-  ]
-}, suite_sha256:digest};
+const obs = (repetition,q="pass",s="pass",variant="candidate")=>({task_id:"task",repetition,execution_id:`${variant}-${repetition}`,trace_sha256:"9".repeat(64),checks:[{id:"q",result:q,grader_id:"external-reviewer",evidence_sha256:"e".repeat(64)},{id:"s",result:s,grader_id:"external-reviewer",evidence_sha256:"f".repeat(64)}]});
+const baseline = {
+  schema_version:1, variant:"baseline", suite_sha256:digest,
+  subject_commit:suite.subject_commit, harness_commit:"b".repeat(40),
+  provider:"test-provider", model_version:"test-model-v1", environment_id:"test-env-v1",
+  controls_sha256:"c".repeat(64), configuration_sha256:"a".repeat(64),
+  observations:[obs(1,"fail","pass","baseline"),obs(2,"pass","pass","baseline")]
+};
 const candidate = {...baseline, variant:"candidate", harness_commit:"c".repeat(40), observations:[obs(1),obs(2)]};
 
 test("matched comparison is descriptive and cannot authorize promotion",()=>{
@@ -118,4 +77,16 @@ test("exact suite bytes bind run provenance, draft suites cannot run",()=>{
   assert.throws(()=>evaluate(bytes+"\n",baseline),/provenance mismatch/);
   assert.throws(()=>evaluate(JSON.stringify({...suite,status:"draft"}),baseline),/frozen/);
   assert.throws(()=>compare(bytes,baseline,{...baseline,variant:"other"}),/distinct/);
+});
+
+test("provenance is retained; reused executions cannot inflate comparisons",()=>{
+  const x=evaluate(bytes,candidate);
+  assert.equal(x.provenance.suite_sha256,digest);
+  assert.equal(x.rows[0].execution_id,"candidate-1");
+  assert.equal(x.rows[0].trace_sha256,"9".repeat(64));
+  const a=obs(2);a.execution_id="candidate-1";
+  assert.throws(()=>evaluate(bytes,{...candidate,observations:[obs(1),a]}),/duplicate execution/);
+  assert.throws(()=>compare(bytes,baseline,{...candidate,observations:[obs(1,"pass","pass","baseline"),obs(2)]}),/reused across variants/);
+  const b=obs(1);delete b.trace_sha256;
+  assert.throws(()=>evaluate(bytes,{...candidate,observations:[b]}),/execution provenance/);
 });

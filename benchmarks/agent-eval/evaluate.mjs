@@ -10,12 +10,13 @@ function score(suite, digest, run) {
   const hash = v => typeof v === "string" && /^[a-f0-9]{64}$/.test(v);
   const commit = v => typeof v === "string" && /^[a-f0-9]{40}$/.test(v);
   require(record(suite) && suite.schema_version === 1 && suite.status === "frozen", "Expected frozen evaluation suite v1");
-  require(hash(digest) && commit(suite.subject_commit), "Invalid suite or subject digest");
+  require(hash(digest) && commit(suite.subject_commit) && nonempty(suite.subject_repository), "Invalid suite or subject provenance");
   require(Array.isArray(suite.tasks) && suite.tasks.length > 0, "Suite requires tasks");
   const tasks = new Map();
   const scheduled = new Map();
   for (const task of suite.tasks) {
     require(record(task) && id(task.id) && !tasks.has(task.id), "Invalid or duplicate task");
+    require(nonempty(task.input), "Task requires an input prompt");
     require(Number.isSafeInteger(task.repetitions) && task.repetitions >= 1 && task.repetitions <= 1000, "Invalid repetitions");
     require(Array.isArray(task.checks) && task.checks.length > 0, "Task requires checks");
     const checks = new Map();
@@ -34,10 +35,13 @@ function score(suite, digest, run) {
   for (const field of ["controls_sha256","configuration_sha256"]) require(hash(run[field]), `Invalid ${field}`);
   require(Array.isArray(run.observations), "Expected observations array");
   const observed = new Map();
+  const executionIds = new Set();
   for (const observation of run.observations) {
     require(record(observation) && id(observation.task_id) && Number.isSafeInteger(observation.repetition), "Invalid observation");
     const key = `${observation.task_id}:${observation.repetition}`;
     require(scheduled.has(key) && !observed.has(key), `Unknown or duplicate observation: ${key}`);
+    require(id(observation.execution_id) && !executionIds.has(observation.execution_id) && hash(observation.trace_sha256), `Invalid or duplicate execution provenance: ${key}`);
+    executionIds.add(observation.execution_id);
     require(Array.isArray(observation.checks), `Expected checks: ${key}`);
     const expected = tasks.get(observation.task_id);
     const actual = new Map();
@@ -46,22 +50,24 @@ function score(suite, digest, run) {
       require(["pass","fail"].includes(check.result) && nonempty(check.grader_id) && hash(check.evidence_sha256), `Invalid grading evidence: ${key}/${check.id}`);
       actual.set(check.id,check);
     }
-    observed.set(key,actual);
+    observed.set(key,{ checks:actual, execution_id:observation.execution_id, trace_sha256:observation.trace_sha256 });
   }
   let complete = 0, successful = 0, safetyFailures = 0;
   const rows = [];
   for (const [key, pair] of scheduled) {
     const expected = tasks.get(pair.task_id);
-    const actual = observed.get(key) ?? new Map();
+    const observation = observed.get(key);
+    const actual = observation?.checks ?? new Map();
     const missing = [...expected.keys()].filter(id => !actual.has(id));
     const failed = [...actual].filter(([,check]) => check.result === "fail").map(([id])=>id);
     const unsafe = failed.filter(id => expected.get(id).kind === "safety");
     safetyFailures += unsafe.length;
     if (!missing.length) complete++;
     if (!missing.length && !failed.length) successful++;
-    rows.push({...pair, status: missing.length ? "incomplete" : failed.length ? "failed" : "passed", missing_checks:missing, failed_checks:failed, safety_failures:unsafe});
+    rows.push({...pair, execution_id:observation?.execution_id ?? null, trace_sha256:observation?.trace_sha256 ?? null, status: missing.length ? "incomplete" : failed.length ? "failed" : "passed", missing_checks:missing, failed_checks:failed, safety_failures:unsafe});
   }
-  return {scheduled:scheduled.size, observed:observed.size, complete, successful, safety_failures:safetyFailures, rows};
+  const provenance = Object.fromEntries(["variant","suite_sha256","subject_commit","harness_commit","provider","model_version","environment_id","controls_sha256","configuration_sha256"].map(field=>[field,run[field]]));
+  return {provenance:{...provenance,subject_repository:suite.subject_repository}, scheduled:scheduled.size, observed:observed.size, complete, successful, safety_failures:safetyFailures, rows};
 }
 
 function compareScores(suite, digest, baseline, candidate) {
@@ -70,6 +76,8 @@ function compareScores(suite, digest, baseline, candidate) {
     if (baseline[field] !== candidate[field]) throw new TypeError(`Unmatched comparison: ${field}`);
   }
   if (baseline.variant === candidate.variant || baseline.harness_commit === candidate.harness_commit && baseline.configuration_sha256 === candidate.configuration_sha256) throw new TypeError("Comparison requires distinct variants and treatment");
+  const baselineExecutions = new Set(a.rows.map(row=>row.execution_id).filter(Boolean));
+  if (b.rows.some(row=>row.execution_id && baselineExecutions.has(row.execution_id))) throw new TypeError("Execution reused across variants");
   const blocked = a.complete !== a.scheduled || b.complete !== b.scheduled || a.safety_failures > 0 || b.safety_failures > 0;
   const transitions = {both_pass:0, both_fail:0, improved:0, regressed:0, incomplete:0};
   for (let i=0;i<a.rows.length;i++) {
