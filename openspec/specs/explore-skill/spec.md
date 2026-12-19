@@ -31,7 +31,7 @@ Every confirmed or suspected defect SHALL have one local folder with title, stat
 
 #### Scenario: Suspected defect lacks evidence
 - **WHEN** an observation cannot yet be reproduced or evidenced
-- **THEN** it remains suspected with explicit follow-up rather than confirmed
+- **THEN** it remains suspected with explicit follow-up, the retest or open question that would confirm it, rather than confirmed
 
 ### Requirement: Publication and status safety
 External defect publication SHALL require explicit approval. Missing browser, authorization, environment, or data SHALL yield `blocked` or `partial`, never silent exclusion.
